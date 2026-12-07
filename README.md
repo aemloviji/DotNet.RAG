@@ -1,32 +1,52 @@
 # DotNet.RAG
 
-A production-oriented .NET 10 Clean Architecture foundation for a RAG document intelligence API. It currently supports uploading PDF, DOCX, and TXT documents to Azure Blob Storage while persisting metadata in PostgreSQL. Text extraction, chunking, embeddings, and retrieval are not implemented.
+A production-oriented .NET 10 Clean Architecture foundation for a RAG document intelligence API. It supports document upload and text extraction for PDF, DOCX, and TXT files.
 
 ## Document upload
 
-Supported formats:
-
-- PDF (`.pdf`, `application/pdf`)
-- Word (`.docx`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`)
-- Text (`.txt`, `text/plain`)
-
-A document must not exceed 20 MB. The API validates both the file extension and the supplied MIME type, generates a collision-resistant blob name, preserves the original filename in PostgreSQL metadata, and removes the uploaded blob if database persistence fails.
+Supported upload formats: PDF (`.pdf`), Microsoft Word (`.docx`), and plain text (`.txt`). The maximum file size is 20 MB. Files are stored in Azure Blob Storage and metadata is persisted in PostgreSQL.
 
 ```bash
 curl -X POST http://localhost:5000/api/documents \
   -F "file=@./guide.pdf;type=application/pdf"
 ```
 
-The endpoint returns `201 Created` with the document ID and metadata. Swagger is available at `/swagger` in Development.
+## Text extraction
+
+After uploading a document, invoke extraction with:
+
+```bash
+curl -X POST http://localhost:5000/api/documents/{documentId}/extract
+```
+
+Example response:
+
+```json
+{
+  "documentId": "6f2e7bc7-2d68-4eb5-a9fe-1a9b0b6a8c54",
+  "fileName": "guide.pdf",
+  "contentType": "application/pdf",
+  "status": "Processed",
+  "text": "Extracted document text"
+}
+```
+
+The extraction use case downloads the original blob, selects an `IDocumentTextExtractor` by content type or validated extension, extracts text, and updates status from `Uploaded` to `Processing` and then `Processed`. Handled failures return status `Failed`.
+
+## Supported extraction formats
+
+- PDF: PdfPig extracts text from all pages and separates pages with blank lines.
+- DOCX: Open XML SDK extracts paragraph and table text. Embedded images are not processed.
+- TXT: UTF-8 with BOM support and multiline content preservation.
 
 ## Architecture
 
 ```text
 src/
-├── DotNet.RAG.API/             Minimal API endpoints and composition root
-├── DotNet.RAG.Application/     CQRS commands, validation, DTOs, repository/storage abstractions
-├── DotNet.RAG.Domain/          Document domain entities and statuses
-└── DotNet.RAG.Infrastructure/  EF Core, PostgreSQL/pgvector, and Azure Blob Storage
+├── DotNet.RAG.API/             HTTP endpoints and composition root
+├── DotNet.RAG.Application/     Upload/extraction CQRS, contracts, validation
+├── DotNet.RAG.Domain/          Document entity, status transitions, relationships
+└── DotNet.RAG.Infrastructure/  EF Core, Azure Blob Storage, PDF/DOCX/TXT extractors
 ```
 
 ## Technology
@@ -35,35 +55,25 @@ src/
 - Entity Framework Core / Npgsql / pgvector
 - MediatR / FluentValidation
 - Azure.Storage.Blobs
+- PdfPig
+- DocumentFormat.OpenXml
 - NUnit
 - Docker Compose / Azurite / PostgreSQL
 
-## Prerequisites
-
-- .NET 10 SDK
-- Docker and Docker Compose
-- Optional `dotnet-ef` tool
-
 ## Local setup
 
-1. Copy `.env.example` to `.env` and replace placeholder secrets.
+1. Copy `.env.example` to `.env`.
 2. Start PostgreSQL and Azurite:
 
    ```bash
    docker compose up -d postgres azurite
    ```
 
-3. Azurite exposes Blob service port `10000`. Configure the API with:
+3. Set database and storage configuration, then run:
 
    ```bash
-   export ConnectionStrings__Database='Host=localhost;Port=5432;Database=dotnet_rag;Username=rag_user;Password=YOUR_LOCAL_PASSWORD'
-   export DocumentStorage__Provider='AzureBlob'
-   export DocumentStorage__ConnectionString='UseDevelopmentStorage=true'
-   export DocumentStorage__ContainerName='documents'
-   dotnet run --project src/DotNet.RAG.API
+dotnet run --project src/DotNet.RAG.API
    ```
-
-   If the API runs in Docker and connects to Azurite by container name, use the Azurite emulator connection string with endpoint URLs for the `azurite` host instead.
 
 4. Apply migrations:
 
@@ -71,38 +81,7 @@ src/
    dotnet ef database update --project src/DotNet.RAG.Infrastructure --startup-project src/DotNet.RAG.API
    ```
 
-## Azure Blob Storage configuration
-
-Strongly typed options are under `DocumentStorage`:
-
-- `Provider=AzureBlob`
-- `ConnectionString`: Azure Storage connection string or `UseDevelopmentStorage=true`
-- `ContainerName=documents`
-
-Environment variables:
-
-```dotenv
-DocumentStorage__Provider=AzureBlob
-DocumentStorage__ConnectionString=UseDevelopmentStorage=true
-DocumentStorage__ContainerName=documents
-```
-
-Never commit real credentials. Azure Storage connection strings are optional to commit? No; keep them in environment variables or secret managers.
-
-## Database migrations
-
-The upload migration adds `StoragePath` to `documents` and a unique index. For existing databases, apply:
-
-```bash
-dotnet ef database update --project src/DotNet.RAG.Infrastructure --startup-project src/DotNet.RAG.API
-```
-
-The vector configuration remains separate and defaults to 1536 dimensions.
-
-## Health checks
-
-- `/health`: liveness
-- `/health/ready`: PostgreSQL readiness
+Configuration examples remain under `.env.example` and use `ConnectionStrings__Database` plus `DocumentStorage__*` environment variables.
 
 ## Build and tests
 
@@ -112,6 +91,9 @@ dotnet build DotNet.RAG.sln
 dotnet test DotNet.RAG.sln
 ```
 
-## Out of scope
+## Known limitations
 
-Text extraction, PDF/DOCX parsing, chunking, embedding generation, OpenAI calls, vector search, and AI agents are not implemented.
+- No OCR: text embedded only in images is not extracted.
+- Scanned PDFs without a text layer may yield empty or incomplete text.
+- Extracted text is returned by the use case and is not persisted in the Document entity.
+- Text chunking, embeddings, vector search, OpenAI, and agents are not implemented.

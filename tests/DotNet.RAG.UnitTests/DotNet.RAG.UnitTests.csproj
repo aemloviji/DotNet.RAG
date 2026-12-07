@@ -5,6 +5,7 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.3.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.0" />
     <PackageReference Include="NUnit" Version="4.3.2" />
     <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
@@ -12,5 +13,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/DotNet.RAG.Application/DotNet.RAG.Application.csproj" />
     <ProjectReference Include="../../src/DotNet.RAG.Domain/DotNet.RAG.Domain.csproj" />
+    <ProjectReference Include="../../src/DotNet.RAG.Infrastructure/DotNet.RAG.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

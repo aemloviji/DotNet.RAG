@@ -2,6 +2,7 @@ using DotNet.RAG.API.Configuration;
 using DotNet.RAG.API.HealthChecks;
 using DotNet.RAG.Application;
 using DotNet.RAG.Application.Documents.Upload;
+using DotNet.RAG.Application.Documents.Extract;
 using DotNet.RAG.Infrastructure;
 using FluentValidation;
 using MediatR;
@@ -21,10 +22,19 @@ var app = builder.Build();
 
 app.UseExceptionHandler(exceptionApp => exceptionApp.Run(async context =>
 {
+    var exceptionFeature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
+    context.Response.StatusCode = exceptionFeature?.Error switch
+    {
+        DocumentNotFoundException => StatusCodes.Status404NotFound,
+        UnsupportedDocumentFormatException => StatusCodes.Status422UnprocessableEntity,
+        DotNet.RAG.Application.TextExtraction.DocumentTextExtractionException => StatusCodes.Status422UnprocessableEntity,
+        _ => StatusCodes.Status500InternalServerError
+    };
     await context.Response.WriteAsJsonAsync(new
     {
-        title = "Unexpected server error",
-        status = StatusCodes.Status500InternalServerError
+        title = context.Response.StatusCode == 500 ? "Unexpected server error" : "Document extraction failed",
+        status = context.Response.StatusCode,
+        detail = exceptionFeature?.Error.Message
     });
 }));
 
@@ -37,9 +47,7 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.MapGet("/", () => Results.Ok(new { service = "DotNet.RAG", status = "running" }))
-    .WithName("GetServiceStatus")
-    .WithSummary("Return the API service status.");
-
+    .WithName("GetServiceStatus");
 app.MapHealthChecks("/health");
 app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
 {
@@ -73,8 +81,18 @@ app.MapPost("/api/documents", async (
 })
 .DisableAntiforgery()
 .Accepts<IFormFile>("multipart/form-data")
-.WithName("UploadDocument")
-.WithSummary("Upload a PDF, DOCX, or TXT document.");
+.WithName("UploadDocument");
+
+app.MapPost("/api/documents/{documentId:guid}/extract", async (
+    Guid documentId,
+    IMediator mediator,
+    CancellationToken cancellationToken) =>
+{
+    var response = await mediator.Send(new ExtractDocumentTextCommand(documentId), cancellationToken);
+    return Results.Ok(response);
+})
+.WithName("ExtractDocumentText")
+.WithSummary("Extract text from an uploaded PDF, DOCX, or TXT document.");
 
 app.Run();
 
