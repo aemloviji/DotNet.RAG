@@ -17,5 +17,16 @@ services:
       timeout: 5s
       retries: 10
 
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:latest
+    container_name: dotnet-rag-azurite
+    restart: unless-stopped
+    command: azurite --blobHost 0.0.0.0 --blobPort 10000 --location /data --debug /data/debug.log
+    ports:
+      - "${AZURITE_PORT:-10000}:10000"
+    volumes:
+      - azurite_data:/data
+
 volumes:
   postgres_data:
+  azurite_data:

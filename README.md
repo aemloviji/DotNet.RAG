@@ -1,75 +1,108 @@
 # DotNet.RAG
 
-A production-oriented .NET 10 Clean Architecture foundation for a RAG document intelligence API. This repository establishes the API, domain, application, and PostgreSQL infrastructure layers; document ingestion, parsing, chunking, embedding generation, and retrieval are intentionally not implemented.
+A production-oriented .NET 10 Clean Architecture foundation for a RAG document intelligence API. It currently supports uploading PDF, DOCX, and TXT documents to Azure Blob Storage while persisting metadata in PostgreSQL. Text extraction, chunking, embeddings, and retrieval are not implemented.
+
+## Document upload
+
+Supported formats:
+
+- PDF (`.pdf`, `application/pdf`)
+- Word (`.docx`, `application/vnd.openxmlformats-officedocument.wordprocessingml.document`)
+- Text (`.txt`, `text/plain`)
+
+A document must not exceed 20 MB. The API validates both the file extension and the supplied MIME type, generates a collision-resistant blob name, preserves the original filename in PostgreSQL metadata, and removes the uploaded blob if database persistence fails.
+
+```bash
+curl -X POST http://localhost:5000/api/documents \
+  -F "file=@./guide.pdf;type=application/pdf"
+```
+
+The endpoint returns `201 Created` with the document ID and metadata. Swagger is available at `/swagger` in Development.
 
 ## Architecture
 
 ```text
 src/
-├── DotNet.RAG.API/             ASP.NET Core endpoints, composition root, health checks, Swagger
-├── DotNet.RAG.Application/     MediatR/validation registration and application contracts
-├── DotNet.RAG.Domain/          Infrastructure-independent document entities and status enum
-└── DotNet.RAG.Infrastructure/  EF Core, PostgreSQL/pgvector, persistence configuration and repositories
-
-tests/
-├── DotNet.RAG.UnitTests/       NUnit domain and application registration tests
-└── DotNet.RAG.IntegrationTests/ NUnit EF model/configuration tests (no running DB required)
+├── DotNet.RAG.API/             Minimal API endpoints and composition root
+├── DotNet.RAG.Application/     CQRS commands, validation, DTOs, repository/storage abstractions
+├── DotNet.RAG.Domain/          Document domain entities and statuses
+└── DotNet.RAG.Infrastructure/  EF Core, PostgreSQL/pgvector, and Azure Blob Storage
 ```
-
-Dependencies flow inward: API composes Application and Infrastructure; Infrastructure implements Application persistence contracts and references Domain; Domain has no external package dependencies.
 
 ## Technology
 
-- .NET 10 / ASP.NET Core Minimal API
-- Entity Framework Core with PostgreSQL (Npgsql) and pgvector
-- MediatR and FluentValidation integration points
-- Swagger/OpenAPI
+- .NET 10 / ASP.NET Core
+- Entity Framework Core / Npgsql / pgvector
+- MediatR / FluentValidation
+- Azure.Storage.Blobs
 - NUnit
-- Docker Compose
+- Docker Compose / Azurite / PostgreSQL
 
 ## Prerequisites
 
 - .NET 10 SDK
 - Docker and Docker Compose
-- Optional: `dotnet-ef` tool for creating future migrations (`dotnet tool install --global dotnet-ef --version 10.0.0`)
+- Optional `dotnet-ef` tool
 
 ## Local setup
 
-1. Copy `.env.example` to `.env` and replace its placeholder password with a local-only value.
-2. Start PostgreSQL with `docker compose up -d postgres`.
-3. Set the API connection string in the shell or your local secret store. For example:
+1. Copy `.env.example` to `.env` and replace placeholder secrets.
+2. Start PostgreSQL and Azurite:
+
+   ```bash
+   docker compose up -d postgres azurite
+   ```
+
+3. Azurite exposes Blob service port `10000`. Configure the API with:
 
    ```bash
    export ConnectionStrings__Database='Host=localhost;Port=5432;Database=dotnet_rag;Username=rag_user;Password=YOUR_LOCAL_PASSWORD'
+   export DocumentStorage__Provider='AzureBlob'
+   export DocumentStorage__ConnectionString='UseDevelopmentStorage=true'
+   export DocumentStorage__ContainerName='documents'
    dotnet run --project src/DotNet.RAG.API
    ```
 
-   PowerShell uses `$env:ConnectionStrings__Database = 'Host=localhost;Port=5432;Database=dotnet_rag;Username=rag_user;Password=YOUR_LOCAL_PASSWORD'`.
-4. Open `/swagger` in Development. `/health` is liveness; `/health/ready` checks PostgreSQL connectivity.
+   If the API runs in Docker and connects to Azurite by container name, use the Azurite emulator connection string with endpoint URLs for the `azurite` host instead.
 
-The API requires `ConnectionStrings__Database`; credentials are deliberately not committed. OpenAI and document storage options are placeholders only and are not consumed by integrations yet.
+4. Apply migrations:
 
-## Docker Compose
+   ```bash
+   dotnet ef database update --project src/DotNet.RAG.Infrastructure --startup-project src/DotNet.RAG.API
+   ```
 
-Compose runs `pgvector/pgvector:pg17` and persists data in a named volume. Compose requires values from `.env` (the committed `.env.example` is only a template):
+## Azure Blob Storage configuration
 
-```bash
-cp .env.example .env
-# edit .env to set a local password
-docker compose up -d postgres
-docker compose logs -f postgres
+Strongly typed options are under `DocumentStorage`:
+
+- `Provider=AzureBlob`
+- `ConnectionString`: Azure Storage connection string or `UseDevelopmentStorage=true`
+- `ContainerName=documents`
+
+Environment variables:
+
+```dotenv
+DocumentStorage__Provider=AzureBlob
+DocumentStorage__ConnectionString=UseDevelopmentStorage=true
+DocumentStorage__ContainerName=documents
 ```
+
+Never commit real credentials. Azure Storage connection strings are optional to commit? No; keep them in environment variables or secret managers.
 
 ## Database migrations
 
-An initial migration is included and creates the `vector` extension, `documents`, and `document_chunks` tables with the document relationship, cascade delete, timestamp/file metadata constraints, and unique per-document chunk index. The migration's vector column dimension is 1536 by default.
+The upload migration adds `StoragePath` to `documents` and a unique index. For existing databases, apply:
 
 ```bash
-dotnet tool install --global dotnet-ef --version 10.0.0
 dotnet ef database update --project src/DotNet.RAG.Infrastructure --startup-project src/DotNet.RAG.API
 ```
 
-Set `ConnectionStrings__Database` before applying migrations. `Database:EmbeddingDimensions` (environment form `Database__EmbeddingDimensions`) configures EF's vector column mapping; it defaults to 1536. If you change it after the initial migration, generate and apply a follow-up migration so the database column matches the configured dimension.
+The vector configuration remains separate and defaults to 1536 dimensions.
+
+## Health checks
+
+- `/health`: liveness
+- `/health/ready`: PostgreSQL readiness
 
 ## Build and tests
 
@@ -79,17 +112,6 @@ dotnet build DotNet.RAG.sln
 dotnet test DotNet.RAG.sln
 ```
 
-The integration test validates EF's model mapping without needing a live database. For real database integration tests, provide a disposable PostgreSQL instance and add explicit migration/connectivity tests.
-
-## Configuration
-
-- `ConnectionStrings:Database` / `ConnectionStrings__Database`: PostgreSQL connection (required).
-- `Database:EmbeddingDimensions`: pgvector column dimension (default 1536; pgvector dense vectors support up to 2000 dimensions).
-- `OpenAI`: reserved model configuration; no client or API calls are implemented.
-- `DocumentStorage`: reserved provider/path configuration; no storage integration is implemented.
-
-Keep credentials and API keys in environment variables, user secrets, or a secret manager. Never commit `.env` or local settings containing secrets.
-
 ## Out of scope
 
-Document upload, PDF/DOCX parsing, chunking, embedding generation, OpenAI calls, vector similarity search, and agent functionality are deliberately deferred.
+Text extraction, PDF/DOCX parsing, chunking, embedding generation, OpenAI calls, vector search, and AI agents are not implemented.

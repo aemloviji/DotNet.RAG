@@ -1,7 +1,9 @@
 using DotNet.RAG.Application.Repositories;
+using DotNet.RAG.Application.Storage;
 using DotNet.RAG.Infrastructure.Configuration;
 using DotNet.RAG.Infrastructure.Persistence;
 using DotNet.RAG.Infrastructure.Repositories;
+using DotNet.RAG.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,17 +21,25 @@ public static class DependencyInjection
                 "Database:EmbeddingDimensions must be between 1 and 2000.")
             .ValidateOnStart();
 
-        var connectionString = configuration.GetConnectionString("Database");
-        if (string.IsNullOrWhiteSpace(connectionString))
+        services.AddOptions<DocumentStorageOptions>()
+            .Bind(configuration.GetSection(DocumentStorageOptions.SectionName))
+            .Validate(options => !string.IsNullOrWhiteSpace(options.ConnectionString),
+                "DocumentStorage:ConnectionString is required.")
+            .Validate(options => !string.IsNullOrWhiteSpace(options.ContainerName),
+                "DocumentStorage:ContainerName is required.")
+            .ValidateOnStart();
+
+        var databaseConnectionString = configuration.GetConnectionString("Database");
+        if (string.IsNullOrWhiteSpace(databaseConnectionString))
             throw new InvalidOperationException("Connection string 'Database' is required. Set ConnectionStrings__Database.");
 
         services.AddDbContext<ApplicationDbContext>((serviceProvider, options) =>
         {
-            var dimensions = serviceProvider.GetRequiredService<IOptions<DatabaseOptions>>().Value.EmbeddingDimensions;
-            options.UseNpgsql(connectionString, postgres => postgres.UseVector());
-            options.UseQueryTrackingBehavior(QueryTrackingBehavior.TrackAll);
+            _ = serviceProvider.GetRequiredService<IOptions<DatabaseOptions>>().Value.EmbeddingDimensions;
+            options.UseNpgsql(databaseConnectionString, postgres => postgres.UseVector());
         });
         services.AddScoped<IDocumentRepository, DocumentRepository>();
+        services.AddSingleton<IDocumentStorageService, AzureBlobDocumentStorageService>();
         return services;
     }
 }
