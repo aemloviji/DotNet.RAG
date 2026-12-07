@@ -1,0 +1,46 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DotNet.RAG.API", "src\DotNet.RAG.API\DotNet.RAG.API.csproj", "{0F5A5421-9C3A-4E0C-8E71-4E37F6089011}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DotNet.RAG.Application", "src\DotNet.RAG.Application\DotNet.RAG.Application.csproj", "{D217B15A-525B-4F85-BEBB-92883EC00C56}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DotNet.RAG.Domain", "src\DotNet.RAG.Domain\DotNet.RAG.Domain.csproj", "{CE039A2C-529A-4594-AE89-5220D1089799}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DotNet.RAG.Infrastructure", "src\DotNet.RAG.Infrastructure\DotNet.RAG.Infrastructure.csproj", "{A720D9A7-5A23-4B5D-B68D-617CC9ABAF1D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DotNet.RAG.UnitTests", "tests\DotNet.RAG.UnitTests\DotNet.RAG.UnitTests.csproj", "{31AD46D9-F559-4E70-A48B-D65575C94A56}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DotNet.RAG.IntegrationTests", "tests\DotNet.RAG.IntegrationTests\DotNet.RAG.IntegrationTests.csproj", "{DA7A5813-AF40-4AE1-9B9B-B9E4A1A0466B}"
+EndProject
+Global
+  GlobalSection(SolutionConfigurationPlatforms) = preSolution
+    Debug|Any CPU = Debug|Any CPU
+    Release|Any CPU = Release|Any CPU
+  EndGlobalSection
+  GlobalSection(ProjectConfigurationPlatforms) = postSolution
+    {0F5A5421-9C3A-4E0C-8E71-4E37F6089011}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {0F5A5421-9C3A-4E0C-8E71-4E37F6089011}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {0F5A5421-9C3A-4E0C-8E71-4E37F6089011}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {0F5A5421-9C3A-4E0C-8E71-4E37F6089011}.Release|Any CPU.Build.0 = Release|Any CPU
+    {D217B15A-525B-4F85-BEBB-92883EC00C56}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {D217B15A-525B-4F85-BEBB-92883EC00C56}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {D217B15A-525B-4F85-BEBB-92883EC00C56}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {CE039A2C-529A-4594-AE89-5220D1089799}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {CE039A2C-529A-4594-AE89-5220D1089799}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {CE039A2C-529A-4594-AE89-5220D1089799}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {CE039A2C-529A-4594-AE89-5220D1089799}.Release|Any CPU.Build.0 = Debug|Any CPU
+    {A720D9A7-5A23-4B5D-B68D-617CC9ABAF1D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {A720D9A7-5A23-4B5D-B68D-617CC9ABAF1D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {A720D9A7-5A23-4B5D-B68D-617CC9ABAF1D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {A720D9A7-5A23-4B5D-B68D-617CC9ABAF1D}.Release|Any CPU.Build.0 = Release|Any CPU
+    {31AD46D9-F559-4E70-A48B-D65575C94A56}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {31AD46D9-F559-4E70-A48B-D65575C94A56}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {31AD46D9-F559-4E70-A48B-D65575C94A56}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {DA7A5813-AF40-4AE1-9B9B-B9E4A1A0466B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+    {DA7A5813-AF40-4AE1-9B9B-B9E4A1A0466B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+    {DA7A5813-AF40-4AE1-9B9B-B9E4A1A0466B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+    {DA7A5813-AF40-4AE1-9B9B-B9E4A1A0466B}.Release|Any CPU.Build.0 = Release|Any CPU
+  EndGlobalSection
+EndGlobal
