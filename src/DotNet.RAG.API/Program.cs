@@ -1,10 +1,11 @@
-using DotNet.RAG.API.Configuration;
 using DotNet.RAG.API.HealthChecks;
 using DotNet.RAG.Application;
-using DotNet.RAG.Application.Documents.Upload;
-using DotNet.RAG.Application.Documents.Extract;
-using DotNet.RAG.Application.Documents.Chunk;
 using DotNet.RAG.Application.Chunking;
+using DotNet.RAG.Application.Configuration;
+using DotNet.RAG.Application.Documents.Chunk;
+using DotNet.RAG.Application.Documents.Embeddings;
+using DotNet.RAG.Application.Documents.Extract;
+using DotNet.RAG.Application.Documents.Upload;
 using DotNet.RAG.Infrastructure;
 using FluentValidation;
 using MediatR;
@@ -13,8 +14,6 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
-builder.Services.AddOptions<OpenAiOptions>()
-    .Bind(builder.Configuration.GetSection(OpenAiOptions.SectionName));
 builder.Services.AddOptions<TextChunkingOptions>()
     .Bind(builder.Configuration.GetSection(TextChunkingOptions.SectionName))
     .Validate(options => options.IsValid,
@@ -34,6 +33,8 @@ app.UseExceptionHandler(exceptionApp => exceptionApp.Run(async context =>
     {
         DocumentNotFoundException => StatusCodes.Status404NotFound,
         DocumentNotProcessedException => StatusCodes.Status409Conflict,
+        DocumentHasNoChunksException => StatusCodes.Status409Conflict,
+        EmbeddingGenerationException => StatusCodes.Status502BadGateway,
         UnsupportedDocumentFormatException => StatusCodes.Status422UnprocessableEntity,
         DotNet.RAG.Application.TextExtraction.DocumentTextExtractionException => StatusCodes.Status422UnprocessableEntity,
         _ => StatusCodes.Status500InternalServerError
@@ -44,6 +45,7 @@ app.UseExceptionHandler(exceptionApp => exceptionApp.Run(async context =>
         {
             StatusCodes.Status404NotFound => "Document not found",
             StatusCodes.Status409Conflict => "Document is not ready for chunking",
+            StatusCodes.Status502BadGateway => "Embedding provider request failed",
             StatusCodes.Status422UnprocessableEntity => "Document processing failed",
             _ => "Unexpected server error"
         },
@@ -118,6 +120,17 @@ app.MapPost("/api/documents/{documentId:guid}/chunks", async (
 })
 .WithName("CreateDocumentChunks")
 .WithSummary("Generate and persist token-based chunks for a processed document.");
+
+app.MapPost("/api/documents/{documentId:guid}/embeddings", async (
+    Guid documentId,
+    IMediator mediator,
+    CancellationToken cancellationToken) =>
+{
+    var response = await mediator.Send(new GenerateDocumentEmbeddingsCommand(documentId), cancellationToken);
+    return Results.Ok(response);
+})
+.WithName("GenerateDocumentEmbeddings")
+.WithSummary("Generate and persist OpenAI embeddings for unembedded document chunks.");
 
 app.Run();
 

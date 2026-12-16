@@ -56,6 +56,22 @@ curl -X POST http://localhost:5000/api/documents/{documentId}/chunks
 
 The endpoint returns the document ID and each chunk's content, index, token count, and source offsets. Missing documents return 404; documents not in `Processed` status return 409. Repeating the request replaces the document's prior chunks atomically. Chunk embeddings remain unset.
 
+## Embeddings
+
+An embedding is a numerical vector that represents the semantic content of text. RAG generates one vector per chunk so relevant passages can later be found by comparing a query vector with stored chunk vectors. This step uses the official OpenAI .NET SDK and the OpenAI Embeddings API; it does not yet add similarity search.
+
+The default model is `text-embedding-3-small` with 1,536 dimensions. Set `OpenAI__ApiKey` in the environment (or use a secure secrets provider); credentials are required at application startup and are not committed. Configure `OpenAI:Embeddings:Model`, `OpenAI:Embeddings:Dimensions`, and `OpenAI:Embeddings:BatchSize` in `appsettings.json` or with `OpenAI__Embeddings__Model`, `OpenAI__Embeddings__Dimensions`, and `OpenAI__Embeddings__BatchSize`. The database's `Database:EmbeddingDimensions` must match the embedding dimensions and the PostgreSQL `vector(n)` column. A schema migration is required when changing vector dimensions from the default.
+
+Chunks are sent in bounded batches (50 by default), with each returned vector associated to its input chunk by the API response index. Each successful batch is persisted before the next request, so later API failures do not cause already saved batches to be regenerated on retry. Chunks with existing vectors are skipped. Embedding requests incur OpenAI API usage charges based on the model and input token volume; see OpenAI's current pricing before processing large documents.
+
+Generate and persist missing vectors after chunking:
+
+```bash
+curl -X POST http://localhost:5000/api/documents/{documentId}/embeddings
+```
+
+The response includes the document ID, total chunks processed, embeddings generated in this request, and chunks skipped because they already had embeddings. No-chunk documents return 409; a missing document returns 404.
+
 ## Supported extraction formats
 
 - PDF: PdfPig extracts text from all pages and separates pages with blank lines.
@@ -76,6 +92,7 @@ src/
 
 - .NET 10 / ASP.NET Core
 - Entity Framework Core / Npgsql / pgvector
+- OpenAI .NET SDK
 - MediatR / FluentValidation
 - Azure.Storage.Blobs
 - PdfPig
@@ -104,7 +121,7 @@ dotnet run --project src/DotNet.RAG.API
    dotnet ef database update --project src/DotNet.RAG.Infrastructure --startup-project src/DotNet.RAG.API
    ```
 
-Configuration examples remain under `.env.example` and use `ConnectionStrings__Database` plus `DocumentStorage__*` environment variables.
+Configuration examples remain under `.env.example` and use `ConnectionStrings__Database`, `DocumentStorage__*`, and `OpenAI__ApiKey` environment variables. Set `Database__EmbeddingDimensions` and `OpenAI__Embeddings__Dimensions` to the same value.
 
 ## Build and tests
 
@@ -118,4 +135,4 @@ dotnet test DotNet.RAG.sln
 
 - No OCR: text embedded only in images is not extracted.
 - Scanned PDFs without a text layer may yield empty or incomplete text.
-- Embeddings, vector search, OpenAI API integration, and agents are not implemented.
+- Vector search, RAG query pipeline, and agents are not implemented.
