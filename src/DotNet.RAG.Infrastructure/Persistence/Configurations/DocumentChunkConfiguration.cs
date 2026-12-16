@@ -16,6 +16,9 @@ public sealed class DocumentChunkConfiguration(int embeddingDimensions) : IEntit
         builder.Property(chunk => chunk.DocumentId).IsRequired();
         builder.Property(chunk => chunk.Content).IsRequired();
         builder.Property(chunk => chunk.ChunkIndex).IsRequired();
+        builder.Property(chunk => chunk.TokenCount).IsRequired();
+        builder.Property(chunk => chunk.StartOffset).IsRequired();
+        builder.Property(chunk => chunk.EndOffset).IsRequired();
         builder.Property(chunk => chunk.CreatedAt).HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(chunk => chunk.Embedding)
             .HasConversion(new ValueConverter<float[]?, Vector?>(

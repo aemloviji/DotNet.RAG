@@ -18,7 +18,7 @@ public sealed class PlainTextExtractor : IDocumentTextExtractor
             var hasBom = read >= 3 && bom[0] == 0xef && bom[1] == 0xbb && bom[2] == 0xbf;
 
             content.Position = hasBom ? 3 : 0;
-            using var reader = new StreamReader(content, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+            using var reader = new StreamReader(content, new UTF8Encoding(false, true), detectEncodingFromByteOrderMarks: false, leaveOpen: true);
             return await reader.ReadToEndAsync(cancellationToken);
         }
         catch (DecoderFallbackException exception)

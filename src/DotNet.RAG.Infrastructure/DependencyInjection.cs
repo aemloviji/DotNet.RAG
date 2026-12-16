@@ -1,11 +1,13 @@
 using DotNet.RAG.Application.Repositories;
 using DotNet.RAG.Application.Storage;
+using DotNet.RAG.Application.Chunking;
+using DotNet.RAG.Application.TextExtraction;
+using DotNet.RAG.Infrastructure.Chunking;
 using DotNet.RAG.Infrastructure.Configuration;
 using DotNet.RAG.Infrastructure.Persistence;
 using DotNet.RAG.Infrastructure.Repositories;
 using DotNet.RAG.Infrastructure.Storage;
 using DotNet.RAG.Infrastructure.TextExtraction;
-using DotNet.RAG.Application.TextExtraction;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -37,7 +39,11 @@ public static partial class DependencyInjection
             options.UseNpgsql(databaseConnectionString, postgres => postgres.UseVector());
         });
         services.AddScoped<IDocumentRepository, DocumentRepository>();
+        services.AddScoped<IDocumentChunkRepository, DocumentChunkRepository>();
         services.AddSingleton<IDocumentStorageService, AzureBlobDocumentStorageService>();
+        services.AddScoped<IDocumentTextReader, DocumentTextReader>();
+        services.AddSingleton<ITokenizer, OpenAiTextTokenizer>();
+        services.AddSingleton<ITextChunker, SlidingWindowTextChunker>();
         services.AddTextExtractionInfrastructure();
         return services;
     }

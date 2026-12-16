@@ -2,7 +2,7 @@ using DotNet.RAG.Domain.Enums;
 
 namespace DotNet.RAG.Domain.Entities;
 
-public sealed class Document
+public sealed partial class Document
 {
     private readonly List<DocumentChunk> _chunks = [];
     private Document() { }
@@ -40,9 +40,15 @@ public sealed class Document
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 
-    public DocumentChunk AddChunk(string content, int chunkIndex, float[]? embedding = null)
+    public DocumentChunk AddChunk(
+        string content,
+        int chunkIndex,
+        int tokenCount,
+        int startOffset,
+        int endOffset,
+        float[]? embedding = null)
     {
-        var chunk = new DocumentChunk(Id, content, chunkIndex, embedding);
+        var chunk = new DocumentChunk(Id, content, chunkIndex, tokenCount, startOffset, endOffset, embedding);
         _chunks.Add(chunk);
         UpdatedAt = DateTimeOffset.UtcNow;
         return chunk;
