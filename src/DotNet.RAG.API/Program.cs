@@ -3,6 +3,7 @@ using DotNet.RAG.Application;
 using DotNet.RAG.Application.Chunking;
 using DotNet.RAG.Application.Configuration;
 using DotNet.RAG.Application.Documents.Chunk;
+using DotNet.RAG.Application.Documents.Ask;
 using DotNet.RAG.Application.Documents.Embeddings;
 using DotNet.RAG.Application.Documents.Extract;
 using DotNet.RAG.Application.Documents.Upload;
@@ -32,6 +33,9 @@ app.UseExceptionHandler(exceptionApp => exceptionApp.Run(async context =>
     context.Response.StatusCode = exceptionFeature?.Error switch
     {
         DocumentNotFoundException => StatusCodes.Status404NotFound,
+        RagQueryValidationException => StatusCodes.Status400BadRequest,
+        RagProviderException => StatusCodes.Status502BadGateway,
+        DotNet.RAG.Application.Chat.ChatCompletionException => StatusCodes.Status502BadGateway,
         DocumentNotProcessedException => StatusCodes.Status409Conflict,
         DocumentHasNoChunksException => StatusCodes.Status409Conflict,
         EmbeddingGenerationException => StatusCodes.Status502BadGateway,
@@ -39,18 +43,23 @@ app.UseExceptionHandler(exceptionApp => exceptionApp.Run(async context =>
         DotNet.RAG.Application.TextExtraction.DocumentTextExtractionException => StatusCodes.Status422UnprocessableEntity,
         _ => StatusCodes.Status500InternalServerError
     };
+    var error = exceptionFeature?.Error;
     await context.Response.WriteAsJsonAsync(new
     {
         title = context.Response.StatusCode switch
         {
             StatusCodes.Status404NotFound => "Document not found",
+            StatusCodes.Status400BadRequest => "Invalid question request",
             StatusCodes.Status409Conflict => "Document is not ready for chunking",
-            StatusCodes.Status502BadGateway => "Embedding provider request failed",
+            StatusCodes.Status502BadGateway => "AI provider request failed",
             StatusCodes.Status422UnprocessableEntity => "Document processing failed",
             _ => "Unexpected server error"
         },
         status = context.Response.StatusCode,
-        detail = exceptionFeature?.Error.Message
+        detail = error?.Message,
+        errors = error is RagQueryValidationException validationException
+            ? new Dictionary<string, string[]> { [validationException.Field] = [validationException.Message] }
+            : null
     });
 }));
 
@@ -131,6 +140,17 @@ app.MapPost("/api/documents/{documentId:guid}/embeddings", async (
 })
 .WithName("GenerateDocumentEmbeddings")
 .WithSummary("Generate and persist OpenAI embeddings for unembedded document chunks.");
+
+app.MapPost("/api/chat/ask", async (
+    AskQuestionQuery query,
+    IMediator mediator,
+    CancellationToken cancellationToken) =>
+{
+    var response = await mediator.Send(query, cancellationToken);
+    return Results.Ok(response);
+})
+.WithName("AskQuestion")
+.WithSummary("Answer a natural-language question using retrieved document context.");
 
 app.Run();
 
