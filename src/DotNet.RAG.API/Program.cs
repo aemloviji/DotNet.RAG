@@ -3,6 +3,8 @@ using DotNet.RAG.API.HealthChecks;
 using DotNet.RAG.Application;
 using DotNet.RAG.Application.Documents.Upload;
 using DotNet.RAG.Application.Documents.Extract;
+using DotNet.RAG.Application.Documents.Chunk;
+using DotNet.RAG.Application.Chunking;
 using DotNet.RAG.Infrastructure;
 using FluentValidation;
 using MediatR;
@@ -13,6 +15,11 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddOptions<OpenAiOptions>()
     .Bind(builder.Configuration.GetSection(OpenAiOptions.SectionName));
+builder.Services.AddOptions<TextChunkingOptions>()
+    .Bind(builder.Configuration.GetSection(TextChunkingOptions.SectionName))
+    .Validate(options => options.IsValid,
+        "MaxTokensPerChunk must be positive; OverlapTokens must be non-negative and smaller than MaxTokensPerChunk; MinTokensPerChunk must be non-negative and no greater than MaxTokensPerChunk.")
+    .ValidateOnStart();
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
 builder.Services.AddEndpointsApiExplorer();
@@ -26,13 +33,20 @@ app.UseExceptionHandler(exceptionApp => exceptionApp.Run(async context =>
     context.Response.StatusCode = exceptionFeature?.Error switch
     {
         DocumentNotFoundException => StatusCodes.Status404NotFound,
+        DocumentNotProcessedException => StatusCodes.Status409Conflict,
         UnsupportedDocumentFormatException => StatusCodes.Status422UnprocessableEntity,
         DotNet.RAG.Application.TextExtraction.DocumentTextExtractionException => StatusCodes.Status422UnprocessableEntity,
         _ => StatusCodes.Status500InternalServerError
     };
     await context.Response.WriteAsJsonAsync(new
     {
-        title = context.Response.StatusCode == 500 ? "Unexpected server error" : "Document extraction failed",
+        title = context.Response.StatusCode switch
+        {
+            StatusCodes.Status404NotFound => "Document not found",
+            StatusCodes.Status409Conflict => "Document is not ready for chunking",
+            StatusCodes.Status422UnprocessableEntity => "Document processing failed",
+            _ => "Unexpected server error"
+        },
         status = context.Response.StatusCode,
         detail = exceptionFeature?.Error.Message
     });
@@ -93,6 +107,17 @@ app.MapPost("/api/documents/{documentId:guid}/extract", async (
 })
 .WithName("ExtractDocumentText")
 .WithSummary("Extract text from an uploaded PDF, DOCX, or TXT document.");
+
+app.MapPost("/api/documents/{documentId:guid}/chunks", async (
+    Guid documentId,
+    IMediator mediator,
+    CancellationToken cancellationToken) =>
+{
+    var response = await mediator.Send(new CreateDocumentChunksCommand(documentId), cancellationToken);
+    return Results.Ok(response);
+})
+.WithName("CreateDocumentChunks")
+.WithSummary("Generate and persist token-based chunks for a processed document.");
 
 app.Run();
 

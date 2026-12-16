@@ -1,5 +1,4 @@
 using DotNet.RAG.Application.Repositories;
-using DotNet.RAG.Application.Storage;
 using DotNet.RAG.Application.TextExtraction;
 
 namespace DotNet.RAG.Application.Documents.Extract;
@@ -12,8 +11,7 @@ public sealed class UnsupportedDocumentFormatException(string contentType)
 
 public sealed class ExtractDocumentTextCommandHandler(
     IDocumentRepository repository,
-    IDocumentStorageService storage,
-    IDocumentTextExtractorSelector extractorSelector) : MediatR.IRequestHandler<ExtractDocumentTextCommand, ExtractDocumentTextResponse>
+    IDocumentTextReader textReader) : MediatR.IRequestHandler<ExtractDocumentTextCommand, ExtractDocumentTextResponse>
 {
     public async Task<ExtractDocumentTextResponse> Handle(ExtractDocumentTextCommand request, CancellationToken cancellationToken)
     {
@@ -23,16 +21,12 @@ public sealed class ExtractDocumentTextCommandHandler(
         if (document.Status is not (DotNet.RAG.Domain.Enums.DocumentStatus.Uploaded or DotNet.RAG.Domain.Enums.DocumentStatus.Failed))
             throw new InvalidOperationException($"Document status '{document.Status}' does not allow extraction.");
 
-        var extractor = extractorSelector.Select(document.ContentType, document.FileName)
-            ?? throw new UnsupportedDocumentFormatException(document.ContentType);
-
         document.MarkProcessing();
         await repository.UpdateAsync(document, cancellationToken);
 
         try
         {
-            await using var stream = await storage.DownloadAsync(document.StoragePath, cancellationToken);
-            var text = await extractor.ExtractAsync(stream, cancellationToken);
+            var text = await textReader.ReadAsync(document, cancellationToken);
 
             document.MarkProcessed();
             await repository.UpdateAsync(document, cancellationToken);

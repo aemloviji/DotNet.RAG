@@ -1,6 +1,5 @@
 using DotNet.RAG.Application.Documents.Extract;
 using DotNet.RAG.Application.Repositories;
-using DotNet.RAG.Application.Storage;
 using DotNet.RAG.Application.TextExtraction;
 using DotNet.RAG.Domain.Entities;
 using DotNet.RAG.Domain.Enums;
@@ -16,9 +15,8 @@ public sealed class ExtractDocumentTextCommandHandlerTests
     {
         var document = CreateDocument();
         var repository = new MockRepository(document);
-        var storage = new MockStorage(new MemoryStream("hello"u8.ToArray()));
-        var extractor = new MockExtractor("hello");
-        var handler = new ExtractDocumentTextCommandHandler(repository, storage, new DocumentTextExtractorSelector([extractor]));
+        var textReader = new MockTextReader("hello");
+        var handler = new ExtractDocumentTextCommandHandler(repository, textReader);
 
         var response = await handler.Handle(new ExtractDocumentTextCommand(document.Id), CancellationToken.None);
 
@@ -34,8 +32,7 @@ public sealed class ExtractDocumentTextCommandHandlerTests
     public void DocumentNotFoundThrows()
     {
         var handler = new ExtractDocumentTextCommandHandler(
-            new MockRepository(null), new MockStorage(new MemoryStream()),
-            new DocumentTextExtractorSelector([]));
+            new MockRepository(null), new MockTextReader("unused"));
 
         Assert.ThrowsAsync<DocumentNotFoundException>(() =>
             handler.Handle(new ExtractDocumentTextCommand(Guid.NewGuid()), CancellationToken.None));
@@ -46,8 +43,7 @@ public sealed class ExtractDocumentTextCommandHandlerTests
     {
         var document = new Document("page.html", "text/html", 3, "documents/page.html") { };
         var handler = new ExtractDocumentTextCommandHandler(
-            new MockRepository(document), new MockStorage(new MemoryStream()),
-            new DocumentTextExtractorSelector([]));
+            new MockRepository(document), new MockTextReader(null, new UnsupportedDocumentFormatException(document.ContentType)));
 
         Assert.ThrowsAsync<UnsupportedDocumentFormatException>(() =>
             handler.Handle(new ExtractDocumentTextCommand(document.Id), CancellationToken.None));
@@ -58,9 +54,7 @@ public sealed class ExtractDocumentTextCommandHandlerTests
     {
         var document = CreateDocument();
         var repository = new MockRepository(document);
-        var storage = new MockStorage(new MemoryStream([1]));
-        var extractor = new MockExtractor(null);
-        var handler = new ExtractDocumentTextCommandHandler(repository, storage, new DocumentTextExtractorSelector([extractor]));
+        var handler = new ExtractDocumentTextCommandHandler(repository, new MockTextReader(null, new DocumentTextExtractionException("Extraction failed")));
 
         Assert.ThrowsAsync<DocumentTextExtractionException>(() =>
             handler.Handle(new ExtractDocumentTextCommand(document.Id), CancellationToken.None));
@@ -72,9 +66,7 @@ public sealed class ExtractDocumentTextCommandHandlerTests
     {
         var document = CreateDocument();
         var repository = new MockRepository(document);
-        var storage = new MockStorage(new MemoryStream([1]), cancellationRequested: true);
-        var extractor = new MockExtractor("unused");
-        var handler = new ExtractDocumentTextCommandHandler(repository, storage, new DocumentTextExtractorSelector([extractor]));
+        var handler = new ExtractDocumentTextCommandHandler(repository, new MockTextReader(null, new OperationCanceledException()));
 
         Assert.ThrowsAsync<OperationCanceledException>(() =>
             handler.Handle(new ExtractDocumentTextCommand(document.Id), CancellationToken.None));
@@ -97,24 +89,9 @@ public sealed class ExtractDocumentTextCommandHandlerTests
         }
     }
 
-    private sealed class MockStorage(Stream stream, bool cancellationRequested = false) : IDocumentStorageService
+    private sealed class MockTextReader(string? text, Exception? exception = null) : IDocumentTextReader
     {
-        public Task<string> UploadAsync(Stream content, string originalFileName, string contentType, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-        public Task DeleteAsync(string storagePath, CancellationToken cancellationToken = default) => Task.CompletedTask;
-        public Task<Stream> DownloadAsync(string storagePath, CancellationToken cancellationToken = default)
-        {
-            if (cancellationRequested) throw new OperationCanceledException();
-            return Task.FromResult(stream);
-        }
-    }
-
-    private sealed class MockExtractor(string? text) : IDocumentTextExtractor
-    {
-        public bool Supports(string contentType, string fileName) => true;
-        public Task<string> ExtractAsync(Stream content, CancellationToken cancellationToken = default) =>
-            text is null
-                ? throw new DocumentTextExtractionException("Extraction failed")
-                : Task.FromResult(text);
+        public Task<string> ReadAsync(Document document, CancellationToken cancellationToken = default) =>
+            exception is not null ? throw exception : text is null ? throw new DocumentTextExtractionException("Extraction failed") : Task.FromResult(text);
     }
 }

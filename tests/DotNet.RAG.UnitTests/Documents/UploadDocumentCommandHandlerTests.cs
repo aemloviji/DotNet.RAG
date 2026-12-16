@@ -1,6 +1,7 @@
 using DotNet.RAG.Application.Documents.Upload;
 using DotNet.RAG.Application.Repositories;
 using DotNet.RAG.Application.Storage;
+using DotNet.RAG.Domain.Entities;
 using NUnit.Framework;
 
 namespace DotNet.RAG.UnitTests.Documents;
@@ -74,23 +75,29 @@ public sealed class UploadDocumentCommandHandlerTests
             DeleteCount++;
             return Task.CompletedTask;
         }
+
+        public Task<Stream> DownloadAsync(string storagePath, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class MockDocumentRepository : IDocumentRepository
     {
         public int AddCount { get; private set; }
         public bool ThrowOnAdd { get; init; }
-        public Domain.Entities.Document? LastDocument { get; private set; }
+        public Document? LastDocument { get; private set; }
 
-        public Task<Domain.Entities.Document?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
-            Task.FromResult<Domain.Entities.Document?>(null);
+        public Task<Document?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Document?>(null);
 
-        public Task AddAsync(Domain.Entities.Document document, CancellationToken cancellationToken = default)
+        public Task AddAsync(Document document, CancellationToken cancellationToken = default)
         {
             AddCount++;
             if (ThrowOnAdd) throw new InvalidOperationException("Database failed");
             LastDocument = document;
             return Task.CompletedTask;
         }
+
+        public Task UpdateAsync(Document document, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
     }
 }

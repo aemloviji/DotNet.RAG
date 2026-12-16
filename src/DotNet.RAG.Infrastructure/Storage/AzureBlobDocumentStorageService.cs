@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace DotNet.RAG.Infrastructure.Storage;
 
-public sealed class AzureBlobDocumentStorageService : IDocumentStorageService
+public sealed partial class AzureBlobDocumentStorageService : IDocumentStorageService
 {
     private readonly BlobContainerClient _container;
 

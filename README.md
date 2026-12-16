@@ -33,6 +33,29 @@ Example response:
 
 The extraction use case downloads the original blob, selects an `IDocumentTextExtractor` by content type or validated extension, extracts text, and updates status from `Uploaded` to `Processing` and then `Processed`. Handled failures return status `Failed`.
 
+## Document text chunking
+
+Chunking splits extracted text into smaller, ordered passages that can later be embedded and retrieved independently. RAG uses chunks because embedding an entire long document at once can exceed model limits and makes retrieval less precise. Chunk sizes are measured with the `text-embedding-3-small` tokenizer (cl100k_base), not by character or word count; the tokenizer is behind `ITokenizer` and can be replaced when the embedding model changes.
+
+The default settings are 1,000 tokens maximum, 150 tokens of overlap, and a 100-token minimum. Override them in `appsettings.json` under `Chunking`, or with `Chunking__MaxTokensPerChunk`, `Chunking__OverlapTokens`, and `Chunking__MinTokensPerChunk`. The maximum must be positive, overlap must be smaller than the maximum, and minimum must be between zero and the maximum.
+
+Overlap repeats some text between neighbors so context near a chunk boundary is not lost. For example, with 5-token chunks and 2-token overlap, `one two three four five six seven eight` becomes:
+
+```text
+Chunk 0: one two three four five
+Chunk 1: four five six seven eight
+```
+
+The chunker prefers paragraph, sentence, and then word boundaries, while enforcing the token maximum even for long paragraphs and sentences. Chunk offsets are zero-based .NET character offsets into the extracted text, with an exclusive end offset. Extracted text is not stored a second time: the chunking command reads and extracts it from the stored source document using the same text-reading service as the extraction workflow.
+
+Generate and persist chunks after extraction has completed:
+
+```bash
+curl -X POST http://localhost:5000/api/documents/{documentId}/chunks
+```
+
+The endpoint returns the document ID and each chunk's content, index, token count, and source offsets. Missing documents return 404; documents not in `Processed` status return 409. Repeating the request replaces the document's prior chunks atomically. Chunk embeddings remain unset.
+
 ## Supported extraction formats
 
 - PDF: PdfPig extracts text from all pages and separates pages with blank lines.
@@ -44,9 +67,9 @@ The extraction use case downloads the original blob, selects an `IDocumentTextEx
 ```text
 src/
 ├── DotNet.RAG.API/             HTTP endpoints and composition root
-├── DotNet.RAG.Application/     Upload/extraction CQRS, contracts, validation
-├── DotNet.RAG.Domain/          Document entity, status transitions, relationships
-└── DotNet.RAG.Infrastructure/  EF Core, Azure Blob Storage, PDF/DOCX/TXT extractors
+├── DotNet.RAG.Application/     Upload/extraction/chunking CQRS, contracts, validation
+├── DotNet.RAG.Domain/          Document/chunk entities, status transitions, relationships
+└── DotNet.RAG.Infrastructure/  EF Core, tokenizer, chunker, storage, text extractors
 ```
 
 ## Technology
@@ -95,5 +118,4 @@ dotnet test DotNet.RAG.sln
 
 - No OCR: text embedded only in images is not extracted.
 - Scanned PDFs without a text layer may yield empty or incomplete text.
-- Extracted text is returned by the use case and is not persisted in the Document entity.
-- Text chunking, embeddings, vector search, OpenAI, and agents are not implemented.
+- Embeddings, vector search, OpenAI API integration, and agents are not implemented.
