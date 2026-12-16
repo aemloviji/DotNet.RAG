@@ -42,4 +42,14 @@ public sealed class DocumentChunk
     public float[]? Embedding { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public Document? Document { get; private set; }
+
+    public void SetEmbedding(IEnumerable<float> embedding)
+    {
+        ArgumentNullException.ThrowIfNull(embedding);
+        var values = embedding.ToArray();
+        if (values.Length == 0)
+            throw new ArgumentException("Embedding must contain at least one value.", nameof(embedding));
+
+        Embedding = values;
+    }
 }
