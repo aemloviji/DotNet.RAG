@@ -4,6 +4,7 @@ using DotNet.RAG.Application.Chunking;
 using DotNet.RAG.Application.Configuration;
 using DotNet.RAG.Application.Embeddings;
 using DotNet.RAG.Application.TextExtraction;
+using DotNet.RAG.Application.VectorSearch;
 using DotNet.RAG.Infrastructure.Chunking;
 using DotNet.RAG.Infrastructure.Configuration;
 using DotNet.RAG.Infrastructure.Embeddings;
@@ -11,10 +12,12 @@ using DotNet.RAG.Infrastructure.Persistence;
 using DotNet.RAG.Infrastructure.Repositories;
 using DotNet.RAG.Infrastructure.Storage;
 using DotNet.RAG.Infrastructure.TextExtraction;
+using DotNet.RAG.Infrastructure.VectorSearch;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using OpenAI.Embeddings;
 
 namespace DotNet.RAG.Infrastructure;
@@ -26,6 +29,14 @@ public static partial class DependencyInjection
         services.AddOptions<DatabaseOptions>()
             .Bind(configuration.GetSection(DatabaseOptions.SectionName))
             .Validate(options => options.EmbeddingDimensions is > 0 and <= 2000)
+            .ValidateOnStart();
+
+        services.AddOptions<VectorSearchOptions>()
+            .Bind(configuration.GetSection(VectorSearchOptions.SectionName))
+            .Validate(options => options.DefaultTopK > 0, "VectorSearch:DefaultTopK must be positive.")
+            .Validate(options => options.MaxTopK > 0, "VectorSearch:MaxTopK must be positive.")
+            .Validate(options => options.DefaultTopK <= options.MaxTopK,
+                "VectorSearch:DefaultTopK cannot exceed VectorSearch:MaxTopK.")
             .ValidateOnStart();
 
         services.AddOptions<OpenAiEmbeddingOptions>()
@@ -51,10 +62,15 @@ public static partial class DependencyInjection
         var databaseConnectionString = configuration.GetConnectionString("Database")
             ?? throw new InvalidOperationException("Connection string 'Database' is required.");
 
+        var dataSourceBuilder = new NpgsqlDataSourceBuilder(databaseConnectionString);
+        dataSourceBuilder.UseVector();
+        var dataSource = dataSourceBuilder.Build();
+        services.AddSingleton(dataSource);
+
         services.AddDbContext<ApplicationDbContext>((serviceProvider, options) =>
         {
             _ = serviceProvider.GetRequiredService<IOptions<DatabaseOptions>>().Value.EmbeddingDimensions;
-            options.UseNpgsql(databaseConnectionString, postgres => postgres.UseVector());
+            options.UseNpgsql(dataSource, postgres => postgres.UseVector());
         });
         services.AddSingleton(serviceProvider =>
         {
@@ -65,6 +81,7 @@ public static partial class DependencyInjection
         services.AddScoped<IDocumentRepository, DocumentRepository>();
         services.AddScoped<IDocumentChunkRepository, DocumentChunkRepository>();
         services.AddScoped<IDocumentEmbeddingRepository, DocumentChunkRepository>();
+        services.AddScoped<IVectorSearchService, PgVectorSearchService>();
         services.AddSingleton<IDocumentStorageService, AzureBlobDocumentStorageService>();
         services.AddScoped<IDocumentTextReader, DocumentTextReader>();
         services.AddSingleton<ITokenizer, OpenAiTextTokenizer>();
